@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustFunds — Digital Banking</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --tf-navy: #0B1F3A;
+      --tf-red: #B91C1C;
+      --tf-gold: #F5B700;
+      --tf-blue: #1D4ED8;
+    }
+    body { background: #F4F6F9; font-family: system-ui, -apple-system, sans-serif; color: #0B1F3A; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    const DEMO_LOGIN_ID = "1990190";
+    const DEMO_PASSWORD = "ang1214";
+    const TRANSFER_PIN = "1188";
+    const ACCOUNT_HOLDER = "Angelita Wade";
+    const INITIAL_BALANCE = 1806100.00;
+
+    const INITIAL_TX = [
+      { id: "TX-904", title: "Wire Inflow — Treasury Settlement", type: "in", amount: 48500.00, date: "Dec 24, 2026", status: "Completed" },
+      { id: "TX-903", title: "Atelier & Studio Supply", type: "out", amount: 3420.50, date: "Dec 21, 2026", status: "Completed" },
+      { id: "TX-902", title: "Client Retainer Credit", type: "in", amount: 12900.00, date: "Dec 18, 2026", status: "Completed" },
+      { id: "TX-901", title: "Cloud & Commerce Infrastructure", type: "out", amount: 685.00, date: "Dec 14, 2026", status: "Completed" },
+    ];
+
+    const INITIAL_BENEFICIARIES = [
+      { id: "B1", name: "Clara Vance", bank: "TrustFunds Clearing", acct: "•••• 4821", tag: "Ops" },
+      { id: "B2", name: "Northstar Packaging Co.", bank: "First Commercial", acct: "•••• 9034", tag: "Supplier" },
+    ];
+
+    function LogoBadge({ size = "md" }) {
+      const dims = size === "lg" ? "w-14 h-14 text-xl" : size === "sm" ? "w-9 h-9 text-sm" : "w-11 h-11 text-base";
+      return (
+        <div className={`${dims} rounded-xl bg-[#F5B700] border-2 border-[#B91C1C] flex items-center justify-center shadow-sm select-none shrink-0`}>
+          <span className="font-black tracking-tight text-[#0B1F3A]">TF</span>
+        </div>
+      );
+    }
+
+    function getInitials(name) {
+      return name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(part => part[0]?.toUpperCase() || "")
+        .join("") || "AW";
+    }
+
+    function App() {
+      const [screen, setScreen] = useState("login"); // login | splash | onboard | app
+      const [tab, setTab] = useState("home"); // home | beneficiaries | history | settings
+
+      // Login & password state
+      const [loginId, setLoginId] = useState("");
+      const [password, setPassword] = useState("");
+      const [showPassword, setShowPassword] = useState(false);
+      const [authError, setAuthError] = useState("");
+
+      const [hideBalance, setHideBalance] = useState(false);
+      const [balance, setBalance] = useState(INITIAL_BALANCE);
+      const [transactions, setTransactions] = useState(INITIAL_TX);
+      const [beneficiaries, setBeneficiaries] = useState(INITIAL_BENEFICIARIES);
+
+      // Search & Filter
+      const [txSearch, setTxSearch] = useState("");
+      const [txFilter, setTxFilter] = useState("all"); // all | in | out
+
+      // Onboarding state
+      const [fullName, setFullName] = useState(ACCOUNT_HOLDER);
+      const [secQ, setSecQ] = useState("First school mascot?");
+      const [secA, setSecA] = useState("");
+      const [biometricOn, setBiometricOn] = useState(true);
+      const [faceIdOn, setFaceIdOn] = useState(true);
+
+      // Recovery modal
+      const [showRecovery, setShowRecovery] = useState(false);
+      const [recoveryMsg, setRecoveryMsg] = useState("");
+
+      // Quick transfer modal
+      const [showTransfer, setShowTransfer] = useState(false);
+      const [transferStep, setTransferStep] = useState("details"); // details | pin | notice
+      const [accountNumber, setAccountNumber] = useState("");
+      const [routingNumber, setRoutingNumber] = useState("");
+      const [amount, setAmount] = useState("");
+      const [transferPin, setTransferPin] = useState("");
+      const [transferError, setTransferError] = useState("");
+      const [transferNotice, setTransferNotice] = useState("");
+
+      // Security settings
+      const [deviceTrusted, setDeviceTrusted] = useState(true);
+      const [mfaEnabled, setMfaEnabled] = useState(true);
+
+      const inflows = transactions.filter(t => t.type === "in").reduce((s, t) => s + t.amount, 0);
+      const outflows = transactions.filter(t => t.type === "out").reduce((s, t) => s + t.amount, 0);
+      const flowTotal = inflows + outflows || 1;
+      const inflowPct = Math.round((inflows / flowTotal) * 100);
+
+      const handleLoginSubmit = (e) => {
+        e.preventDefault();
+        setAuthError("");
+        const cleanLogin = loginId.trim();
+        const cleanPass = password.trim();
+        if (!cleanLogin || !cleanPass) {
+          setAuthError("Please enter both your login ID and password.");
+          return;
+        }
+        if (cleanLogin === DEMO_LOGIN_ID && cleanPass === DEMO_PASSWORD) {
+          setPassword("");
+          setScreen("app");
+          setTab("home");
+        } else {
+          setAuthError("Invalid login ID or password. Please try again.");
+        }
+      };
+
+      const openTransferModal = () => {
+        setTransferStep("details");
+        setTransferError("");
+        setTransferNotice("");
+        setTransferPin("");
+        setShowTransfer(true);
+      };
+
+      const closeTransferModal = () => {
+        setShowTransfer(false);
+        setTransferStep("details");
+        setTransferError("");
+        setTransferNotice("");
+        setAccountNumber("");
+        setRoutingNumber("");
+        setAmount("");
+        setTransferPin("");
+      };
+
+      const handleTransferDetails = (e) => {
+        e.preventDefault();
+        setTransferError("");
+        const val = parseFloat(amount);
+        if (!accountNumber.trim()) {
+          setTransferError("Please enter an account number.");
+          return;
+        }
+        if (!routingNumber.trim()) {
+          setTransferError("Please enter a routing number.");
+          return;
+        }
+        if (!val || val <= 0) {
+          setTransferError("Please enter a valid amount.");
+          return;
+        }
+        setTransferStep("pin");
+      };
+
+      const handleTransferPinSubmit = (e) => {
+        e.preventDefault();
+        setTransferError("");
+        if (transferPin.trim() !== TRANSFER_PIN) {
+          setTransferError("Incorrect PIN. Please try again.");
+          return;
+        }
+        setTransferNotice("Transfer can't be complete. Contact customer support or visit the bank.");
+        setTransferStep("notice");
+      };
+
+      const filteredTx = transactions.filter(tx => {
+        const matchesType = txFilter === "all" || tx.type === txFilter;
+        const matchesSearch = tx.title.toLowerCase().includes(txSearch.toLowerCase()) || tx.id.toLowerCase().includes(txSearch.toLowerCase());
+        return matchesType && matchesSearch;
+      });
+
+      const formatMoney = (n) =>
+        new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+
+      const displayName = fullName.trim() || ACCOUNT_HOLDER;
+
+      return (
+        <div className="min-h-screen bg-[#F4F6F9]">
+
+          {/* LOGIN AT THE BEGINNING */}
+          {screen === "login" && (
+            <div className="min-h-screen flex items-center justify-center p-6 bg-[#0B1F3A]">
+              <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 p-8">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <LogoBadge size="sm" />
+                    <span className="font-bold text-[#0B1F3A]">TrustFunds</span>
+                  </div>
+                  <button onClick={() => setScreen("splash")} className="text-sm text-[#1D4ED8] font-semibold hover:underline">
+                    Overview
+                  </button>
+                </div>
+
+                <h2 className="text-2xl font-bold text-[#0B1F3A] mt-6">Account Sign In</h2>
+                <p className="text-sm text-slate-500 mt-1">Enter your login ID and password to access {displayName}&apos;s account.</p>
+
+                <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+                  <div>
+                    <label className="text-xs font-semibold text-[#0B1F3A]">Login ID</label>
+                    <input
+                      type="text"
+                      value={loginId}
+                      onChange={e => setLoginId(e.target.value)}
+                      placeholder="Enter login ID"
+                      autoComplete="username"
+                      className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#0B1F3A]">Password</label>
+                    <div className="relative mt-1">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        placeholder="Enter password"
+                        autoComplete="current-password"
+                        className="w-full px-4 py-2.5 pr-16 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(s => !s)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#1D4ED8]"
+                      >
+                        {showPassword ? "Hide" : "Show"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {authError && (
+                    <p className="text-xs text-[#B91C1C] font-medium">{authError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 rounded-xl bg-[#F5B700] text-[#0B1F3A] font-bold text-sm hover:brightness-105"
+                  >
+                    Sign In
+                  </button>
+                </form>
+
+                <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => { setRecoveryMsg(""); setShowRecovery(true); }}
+                    className="font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScreen("onboard")}
+                    className="font-semibold text-[#0B1F3A] hover:underline"
+                  >
+                    Open Account
+                  </button>
+                </div>
+                <p className="text-center text-[11px] text-slate-400 mt-3">Device Registered • MFA Ready</p>
+              </div>
+            </div>
+          )}
+
+          {/* SPLASH / LANDING PAGE */}
+          {screen === "splash" && (
+            <div className="min-h-screen bg-[#0B1F3A] text-white flex flex-col">
+              <header className="max-w-6xl w-full mx-auto px-6 py-5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <LogoBadge size="sm" />
+                  <span className="font-bold text-lg tracking-tight">TrustFunds</span>
+                </div>
+                <nav className="hidden sm:flex items-center gap-6 text-sm text-slate-300">
+                  <button onClick={() => setScreen("onboard")} className="hover:text-white">Rates</button>
+                  <button onClick={() => setScreen("login")} className="hover:text-white">Branches</button>
+                  <button onClick={() => setScreen("login")} className="hover:text-white">Support</button>
+                </nav>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setScreen("login")}
+                    className="px-4 py-2 rounded-lg text-sm font-semibold text-white hover:bg-white/10"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    onClick={() => setScreen("onboard")}
+                    className="px-4 py-2 rounded-lg bg-[#F5B700] text-[#0B1F3A] text-sm font-bold hover:brightness-105"
+                  >
+                    Open Account
+                  </button>
+                </div>
+              </header>
+
+              <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-12 grid lg:grid-cols-2 gap-12 items-center">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs text-[#F5B700] font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-[#B91C1C]" />
+                    TrustFunds Private & Digital
+                  </div>
+                  <h1 className="text-4xl sm:text-5xl font-extrabold mt-6 leading-tight tracking-tight">
+                    Structured banking with real-time clarity.
+                  </h1>
+                  <p className="text-slate-300 text-base mt-4 max-w-lg">
+                    Manage treasury settlements, instant transfers, beneficiaries, and inflow/outflow analytics from a single unified web portal.
+                  </p>
+                  <div className="mt-8 flex flex-wrap gap-3">
+                    <button
+                      onClick={() => setScreen("login")}
+                      className="px-6 py-3.5 rounded-xl bg-[#F5B700] text-[#0B1F3A] font-bold text-sm hover:brightness-105"
+                    >
+                      Sign In to Account
+                    </button>
+                    <button
+                      onClick={() => setScreen("onboard")}
+                      className="px-6 py-3.5 rounded-xl border border-white/25 text-white text-sm font-semibold hover:bg-white/5"
+                    >
+                      Open Digital Account
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hidden lg:block bg-white/5 border border-white/10 rounded-3xl p-8 space-y-5">
+                  <div className="flex items-center justify-between text-xs text-slate-300">
+                    <span>TrustFunds Checking</span>
+                    <span className="text-[#F5B700] font-semibold">Active</span>
+                  </div>
+                  <div className="text-3xl font-extrabold tracking-tight">{formatMoney(INITIAL_BALANCE)}</div>
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <div className="bg-white/10 rounded-2xl p-4">
+                      <p className="text-xs text-slate-300">Recent Inflows</p>
+                      <p className="text-lg font-bold text-[#F5B700] mt-1">+$61,400.00</p>
+                    </div>
+                    <div className="bg-white/10 rounded-2xl p-4">
+                      <p className="text-xs text-slate-300">Instant Transfers</p>
+                      <p className="text-lg font-bold text-white mt-1">24/7 Clearing</p>
+                    </div>
+                  </div>
+                </div>
+              </main>
+            </div>
+          )}
+
+          {/* REGISTRATION / ONBOARDING */}
+          {screen === "onboard" && (
+            <div className="min-h-screen flex items-center justify-center p-6">
+              <div className="w-full max-w-lg bg-white rounded-3xl shadow-sm border border-slate-200 p-8">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <LogoBadge size="sm" />
+                    <span className="font-bold text-[#0B1F3A]">TrustFunds</span>
+                  </div>
+                  <button onClick={() => setScreen("login")} className="text-sm text-[#1D4ED8] font-semibold hover:underline">
+                    Back to Sign In
+                  </button>
+                </div>
+
+                <h2 className="text-2xl font-bold text-[#0B1F3A] mt-6">Open a Digital Account</h2>
+                <p className="text-sm text-slate-500 mt-1">Complete onboarding with security questions and biometric setup.</p>
+
+                <div className="mt-6 space-y-4">
+                  <div>
+                    <label className="text-xs font-semibold text-[#0B1F3A]">Account Holder</label>
+                    <input
+                      value={fullName}
+                      onChange={e => setFullName(e.target.value)}
+                      className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#0B1F3A]">Security Question</label>
+                    <select
+                      value={secQ}
+                      onChange={e => setSecQ(e.target.value)}
+                      className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                    >
+                      <option>First school mascot?</option>
+                      <option>City where you met your first mentor?</option>
+                      <option>Favorite childhood street?</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#0B1F3A]">Security Answer</label>
+                    <input
+                      value={secA}
+                      onChange={e => setSecA(e.target.value)}
+                      placeholder="Enter answer"
+                      className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+
+                  <div className="pt-2 space-y-2.5">
+                    <label className="flex items-center justify-between p-3.5 rounded-xl bg-[#F4F6F9] text-sm cursor-pointer">
+                      <span className="font-medium text-[#0B1F3A]">Fingerprint / Biometric Enrolment</span>
+                      <input type="checkbox" checked={biometricOn} onChange={e => setBiometricOn(e.target.checked)} className="accent-[#0B1F3A]" />
+                    </label>
+                    <label className="flex items-center justify-between p-3.5 rounded-xl bg-[#F4F6F9] text-sm cursor-pointer">
+                      <span className="font-medium text-[#0B1F3A]">Facial Recognition</span>
+                      <input type="checkbox" checked={faceIdOn} onChange={e => setFaceIdOn(e.target.checked)} className="accent-[#0B1F3A]" />
+                    </label>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setScreen("login")}
+                  className="mt-7 w-full py-3.5 rounded-xl bg-[#F5B700] text-[#0B1F3A] font-bold text-sm hover:brightness-105"
+                >
+                  Continue to Sign In
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* AUTHENTICATED WEB APP */}
+          {screen === "app" && (
+            <div className="min-h-screen flex">
+              {/* Desktop Sidebar */}
+              <aside className="hidden md:flex w-64 bg-[#0B1F3A] text-white flex-col justify-between p-5 shrink-0">
+                <div>
+                  <div className="flex items-center gap-3 px-2 mb-8">
+                    <LogoBadge size="sm" />
+                    <div>
+                      <div className="font-bold text-base leading-tight">TrustFunds</div>
+                      <div className="text-[11px] text-slate-400">Private & Digital</div>
+                    </div>
+                  </div>
+                  <nav className="space-y-1.5">
+                    {[
+                      { id: "home", label: "Dashboard" },
+                      { id: "beneficiaries", label: "Beneficiaries" },
+                      { id: "history", label: "Transactions" },
+                      { id: "settings", label: "Settings & Security" },
+                    ].map(item => (
+                      <button
+                        key={item.id}
+                        onClick={() => setTab(item.id)}
+                        className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition ${
+                          tab === item.id
+                            ? "bg-[#F5B700] text-[#0B1F3A]"
+                            : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </nav>
+                </div>
+
+                <button
+                  onClick={() => setScreen("login")}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-[#B91C1C] text-white text-sm font-semibold transition"
+                >
+                  Lock Session
+                </button>
+              </aside>
+
+              {/* Main Content Area */}
+              <div className="flex-1 flex flex-col min-w-0">
+                {/* Top Header */}
+                <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="md:hidden"><LogoBadge size="sm" /></div>
+                    <div>
+                      <p className="text-xs text-slate-500 font-medium">Welcome back,</p>
+                      <h1 className="text-lg font-bold text-[#0B1F3A]">{displayName}</h1>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={openTransferModal}
+                      className="px-4 py-2 rounded-xl bg-[#F5B700] text-[#0B1F3A] text-sm font-bold hover:brightness-105"
+                    >
+                      New Transfer
+                    </button>
+                    <div className="w-10 h-10 rounded-full bg-[#0B1F3A] text-[#F5B700] font-bold text-xs flex items-center justify-center border-2 border-[#F5B700]">
+                      {getInitials(displayName)}
+                    </div>
+                  </div>
+                </header>
+
+                {/* Mobile Top Tabs */}
+                <div className="md:hidden bg-white border-b border-slate-200 flex overflow-x-auto px-4 gap-2 py-2">
+                  {[
+                    { id: "home", label: "Dashboard" },
+                    { id: "beneficiaries", label: "Beneficiaries" },
+                    { id: "history", label: "Transactions" },
+                    { id: "settings", label: "Settings" },
+                  ].map(item => (
+                    <button
+                      key={item.id}
+                      onClick={() => setTab(item.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        tab === item.id ? "bg-[#0B1F3A] text-[#F5B700]" : "text-slate-500 bg-slate-100"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Page Body */}
+                <main className="flex-1 p-6 max-w-6xl w-full mx-auto space-y-6">
+                  {tab === "home" && (
+                    <>
+                      <div className="grid lg:grid-cols-3 gap-6">
+                        {/* Balance Card */}
+                        <div className="lg:col-span-2 rounded-2xl bg-[#0B1F3A] text-white p-6 shadow-sm relative overflow-hidden">
+                          <div className="absolute top-0 right-0 w-40 h-40 bg-[#B91C1C]/20 rounded-full -mr-14 -mt-14" />
+                          <div className="flex items-center justify-between text-xs text-slate-300">
+                            <span>Primary Checking •••• 1717</span>
+                            <button
+                              onClick={() => setHideBalance(h => !h)}
+                              className="px-3 py-1 rounded-full bg-white/10 text-[#F5B700] font-semibold"
+                            >
+                              {hideBalance ? "Show Balance" : "Hide Balance"}
+                            </button>
+                          </div>
+                          <div className="text-4xl font-extrabold tracking-tight mt-3">
+                            {hideBalance ? "••••••••" : formatMoney(balance)}
+                          </div>
+                          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                            <span>Account Holder: <strong className="text-white">{displayName}</strong></span>
+                            <span className="text-[#F5B700] font-semibold">Active Account</span>
+                          </div>
+                        </div>
+
+                        {/* Inflows vs Outflows */}
+                        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
+                          <div>
+                            <h2 className="text-base font-bold text-[#0B1F3A]">Spending Patterns</h2>
+                            <p className="text-xs text-slate-500 mt-0.5">Inflows vs. Outflows</p>
+                            <div className="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden flex mt-4">
+                              <div style={{ width: `${inflowPct}%` }} className="bg-[#1D4ED8]" />
+                              <div style={{ width: `${100 - inflowPct}%` }} className="bg-[#B91C1C]" />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 mt-5 text-xs">
+                            <div className="p-3 rounded-xl bg-[#1D4ED8]/5">
+                              <p className="text-slate-500">Inflows</p>
+                              <p className="font-bold text-sm text-[#1D4ED8] mt-0.5">{formatMoney(inflows)}</p>
+                            </div>
+                            <div className="p-3 rounded-xl bg-[#B91C1C]/5">
+                              <p className="text-slate-500">Outflows</p>
+                              <p className="font-bold text-sm text-[#B91C1C] mt-0.5">{formatMoney(outflows)}</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quick Actions */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        {[
+                          { label: "Transfer Funds", desc: "Send money instantly", onClick: openTransferModal },
+                          { label: "Pay Bills", desc: "View & settle dues", onClick: () => setTab("history") },
+                          { label: "Beneficiaries", desc: "Manage recipients", onClick: () => setTab("beneficiaries") },
+                          { label: "Security", desc: "MFA & trusted device", onClick: () => setTab("settings") },
+                        ].map(act => (
+                          <button
+                            key={act.label}
+                            onClick={act.onClick}
+                            className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm text-left hover:border-[#1D4ED8] transition"
+                          >
+                            <div className="text-sm font-bold text-[#0B1F3A]">{act.label}</div>
+                            <div className="text-xs text-slate-500 mt-0.5">{act.desc}</div>
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Recent Activity */}
+                      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                        <div className="flex items-center justify-between mb-4">
+                          <h2 className="text-base font-bold text-[#0B1F3A]">Recent Activity</h2>
+                          <button onClick={() => setTab("history")} className="text-sm font-semibold text-[#1D4ED8] hover:underline">
+                            View all transactions
+                          </button>
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {transactions.slice(0, 4).map(tx => (
+                            <div key={tx.id} className="py-3.5 flex items-center justify-between text-sm">
+                              <div>
+                                <p className="font-semibold text-[#0B1F3A]">{tx.title}</p>
+                                <p className="text-xs text-slate-400">{tx.id} • {tx.date} • {tx.status}</p>
+                              </div>
+                              <span className={`font-bold ${tx.type === "in" ? "text-[#1D4ED8]" : "text-[#B91C1C]"}`}>
+                                {tx.type === "in" ? "+" : "-"}{formatMoney(tx.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {tab === "beneficiaries" && (
+                    <div className="space-y-4">
+                      <h2 className="text-xl font-bold text-[#0B1F3A]">Saved Beneficiaries</h2>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {beneficiaries.map(b => (
+                          <div key={b.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+                            <div>
+                              <div className="flex items-center justify-between">
+                                <p className="font-bold text-[#0B1F3A]">{b.name}</p>
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">{b.tag}</span>
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">{b.bank} • {b.acct}</p>
+                            </div>
+                            <button
+                              onClick={openTransferModal}
+                              className="w-full py-2 rounded-xl bg-[#0B1F3A] text-[#F5B700] text-xs font-bold hover:brightness-110"
+                            >
+                              Send Funds
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {tab === "history" && (
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-xl font-bold text-[#0B1F3A]">Transactions & History</h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            value={txSearch}
+                            onChange={e => setTxSearch(e.target.value)}
+                            placeholder="Search title or ID..."
+                            className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                          />
+                          {["all", "in", "out"].map(f => (
+                            <button
+                              key={f}
+                              onClick={() => setTxFilter(f)}
+                              className={`px-3 py-2 rounded-xl text-xs font-semibold capitalize ${
+                                txFilter === f ? "bg-[#0B1F3A] text-[#F5B700]" : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {f === "all" ? "All" : f === "in" ? "Inflows" : "Outflows"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {filteredTx.map(tx => (
+                          <div key={tx.id} className="py-3.5 flex items-center justify-between text-sm">
+                            <div>
+                              <p className="font-semibold text-[#0B1F3A]">{tx.title}</p>
+                              <p className="text-xs text-slate-400">{tx.id} • {tx.date} • {tx.status}</p>
+                            </div>
+                            <span className={`font-bold ${tx.type === "in" ? "text-[#1D4ED8]" : "text-[#B91C1C]"}`}>
+                              {tx.type === "in" ? "+" : "-"}{formatMoney(tx.amount)}
+                            </span>
+                          </div>
+                        ))}
+                        {filteredTx.length === 0 && (
+                          <p className="py-6 text-center text-sm text-slate-400">No matching transactions found.</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {tab === "settings" && (
+                    <div className="max-w-xl bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                      <h2 className="text-xl font-bold text-[#0B1F3A]">Settings & Security</h2>
+                      <div className="flex items-center justify-between py-2">
+                        <div>
+                          <p className="font-semibold text-sm text-[#0B1F3A]">Trusted Device</p>
+                          <p className="text-xs text-slate-500">Allow faster sign-in from this browser</p>
+                        </div>
+                        <input type="checkbox" checked={deviceTrusted} onChange={e => setDeviceTrusted(e.target.checked)} className="accent-[#0B1F3A] w-4 h-4" />
+                      </div>
+                      <div className="flex items-center justify-between py-2 border-t border-slate-100">
+                        <div>
+                          <p className="font-semibold text-sm text-[#0B1F3A]">Multi-Factor Authentication</p>
+                          <p className="text-xs text-slate-500">Require verification for sensitive changes</p>
+                        </div>
+                        <input type="checkbox" checked={mfaEnabled} onChange={e => setMfaEnabled(e.target.checked)} className="accent-[#0B1F3A] w-4 h-4" />
+                      </div>
+                      <div className="pt-3 border-t border-slate-100 text-xs text-slate-500">
+                        Account Holder: <strong className="text-[#0B1F3A]">{displayName}</strong>
+                      </div>
+                      <button
+                        onClick={() => setScreen("login")}
+                        className="w-full py-2.5 rounded-xl bg-[#B91C1C] text-white font-semibold text-sm hover:brightness-105"
+                      >
+                        Lock Session
+                      </button>
+                    </div>
+                  )}
+                </main>
+              </div>
+            </div>
+          )}
+
+          {/* RECOVERY MODAL */}
+          {showRecovery && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-30">
+              <div className="bg-white w-full max-w-md rounded-2xl p-6 space-y-4 shadow-xl">
+                <h3 className="text-lg font-bold text-[#0B1F3A]">Account Recovery</h3>
+                <p className="text-sm text-slate-500">Choose a verified recovery method:</p>
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  {["Security Q&A", "OTP Code", "Face Auth"].map(m => (
+                    <button
+                      key={m}
+                      onClick={() => setRecoveryMsg(`${m} verification instructions have been sent.`)}
+                      className="py-2.5 rounded-xl bg-[#F4F6F9] font-semibold text-[#0B1F3A] hover:bg-slate-200"
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                {recoveryMsg && <p className="text-xs text-[#1D4ED8] font-medium">{recoveryMsg}</p>}
+                <button
+                  onClick={() => setShowRecovery(false)}
+                  className="w-full py-2.5 rounded-xl bg-[#0B1F3A] text-white text-sm font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* QUICK TRANSFER MODAL */}
+          {showTransfer && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-30">
+              <div className="bg-white w-full max-w-md rounded-2xl p-6 space-y-4 shadow-xl">
+                <h3 className="text-lg font-bold text-[#0B1F3A]">
+                  {transferStep === "pin" ? "Enter Transfer PIN" : "Transfer Funds"}
+                </h3>
+
+                {transferStep === "notice" && (
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-xl bg-[#B91C1C]/10 border border-[#B91C1C]/25 text-sm font-medium text-[#B91C1C]">
+                      {transferNotice}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={closeTransferModal}
+                      className="w-full py-2.5 rounded-xl bg-[#0B1F3A] text-white text-sm font-semibold"
+                    >
+                      Close
+                    </button>
+                  </div>
+                )}
+
+                {transferStep === "details" && (
+                  <form onSubmit={handleTransferDetails} className="space-y-4">
+                    <div>
+                      <label className="text-xs font-semibold text-[#0B1F3A]">Account Number</label>
+                      <input
+                        value={accountNumber}
+                        onChange={e => setAccountNumber(e.target.value)}
+                        placeholder="Enter account number"
+                        className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#0B1F3A]">Routing Number</label>
+                      <input
+                        value={routingNumber}
+                        onChange={e => setRoutingNumber(e.target.value)}
+                        placeholder="Enter routing number"
+                        className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#0B1F3A]">Amount (USD)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={amount}
+                        onChange={e => setAmount(e.target.value)}
+                        placeholder="0.00"
+                        className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1D4ED8]"
+                      />
+                    </div>
+                    {transferError && <p className="text-xs text-[#B91C1C] font-medium">{transferError}</p>}
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={closeTransferModal}
+                        className="flex-1 py-2.5 rounded-xl bg-slate-100 text-sm font-semibold text-slate-700"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="flex-1 py-2.5 rounded-xl bg-[#F5B700] text-[#0B1F3A] text-sm font-bold hover:brightness-105"
+                      >
+                        Continue
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {transferStep === "pin" && (
+                  <form onSubmit={handleTransferPinSubmit} className="space-y-4">
+                    <p className="text-xs text-slate-500">
+                      Confirm transfer of <strong className="text-[#0B1F3A]">{formatMoney(parseFloat(amount) || 0)}</strong> to account ending in <strong className="text-[#0B1F3A]">{accountNumber.slice(-4) || "••••"}</strong> by entering your 4-digit transfer PIN.
+                    </p>
+                    <div>
+                      <label className="text-xs font-semibold text-[#0B1F3A]">4-Digit Transfer PIN</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={transferPin}
+                        onChange={e => setTransferPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                        placeholder="••••"
+                        autoFocus
+                        className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 text-center text-lg tracking-[0.5em] font-bold focus:outline-none focus:border-[#1D4ED8]"
+                      />
+                    </div>
+                    {transferError && <p className="text-xs text-[#B91C1C] font-medium">{transferError}</p>}
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => { setTransferError(""); setTransferPin(""); setTransferStep("details"); }}
+                        className="flex-1 py-2.5 rounded-xl bg-slate-100 text-sm font-semibold text-slate-700"
+                      >
+                        Back
+                      </button>
+                      <button
+                        type="submit"
+                        className="flex-1 py-2.5 rounded-xl bg-[#F5B700] text-[#0B1F3A] text-sm font-bold hover:brightness-105"
+                      >
+                        Confirm Transfer
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
